@@ -1,7 +1,11 @@
 {
+  "framework": null,
   "functions": {
     "api/crawl.py": {
       "maxDuration": 30
     }
-  }
+  },
+  "rewrites": [
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
+  ]
 }
