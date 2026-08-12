@@ -1,0 +1,7 @@
+{
+  "functions": {
+    "api/crawl.py": {
+      "maxDuration": 30
+    }
+  }
+}

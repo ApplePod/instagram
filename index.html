@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>내 인스타그램 팔로워/팔로잉</title>
+<style>
+  body { font-family: -apple-system, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; }
+  button { padding: 10px 16px; margin: 4px 4px 4px 0; border: 1px solid #ccc; border-radius: 6px; background: #f7f7f7; cursor: pointer; }
+  button:hover { background: #eee; }
+  input { padding: 10px; border: 1px solid #ccc; border-radius: 6px; width: 100%; box-sizing: border-box; margin-bottom: 8px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 14px; }
+  td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eee; }
+  #progress { margin: 12px 0; color: #555; }
+  #gate-error { color: #c0392b; }
+</style>
+</head>
+<body>
+
+<div id="gate">
+  <h2>비밀번호 입력</h2>
+  <input type="password" id="pw" placeholder="비밀번호">
+  <button onclick="unlock()">확인</button>
+  <p id="gate-error"></p>
+</div>
+
+<div id="main" style="display:none">
+  <h2>내 인스타그램 팔로워 / 팔로잉</h2>
+  <button onclick="startCrawl('followers')">팔로워 가져오기</button>
+  <button onclick="startCrawl('following')">팔로잉 가져오기</button>
+  <div id="progress"></div>
+  <div id="download"></div>
+  <table>
+    <thead><tr><th>아이디</th><th>이름</th></tr></thead>
+    <tbody id="table-body"></tbody>
+  </table>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script>
+let password = sessionStorage.getItem('ig_pw') || '';
+
+function showMain() {
+  document.getElementById('gate').style.display = 'none';
+  document.getElementById('main').style.display = 'block';
+}
+
+if (password) showMain();
+
+function unlock() {
+  password = document.getElementById('pw').value;
+  sessionStorage.setItem('ig_pw', password);
+  document.getElementById('gate-error').textContent = '';
+  showMain();
+}
+
+async function startCrawl(listType) {
+  const progressEl = document.getElementById('progress');
+  const tbody = document.getElementById('table-body');
+  const downloadEl = document.getElementById('download');
+  tbody.innerHTML = '';
+  downloadEl.innerHTML = '';
+
+  let allRows = [];
+  let frozen = null;
+  let done = false;
+  let total = 0;
+
+  while (!done) {
+    let res;
+    try {
+      res = await fetch('/api/crawl', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password, list_type: listType, frozen })
+      });
+    } catch (e) {
+      progressEl.textContent = '네트워크 오류: ' + e.message;
+      return;
+    }
+
+    if (res.status === 401) {
+      progressEl.textContent = '비밀번호가 틀렸습니다.';
+      sessionStorage.removeItem('ig_pw');
+      document.getElementById('main').style.display = 'none';
+      document.getElementById('gate').style.display = 'block';
+      return;
+    }
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      progressEl.textContent = '오류: ' + (err.error || res.status);
+      return;
+    }
+
+    const data = await res.json();
+    allRows = allRows.concat(data.rows);
+    total = data.total;
+    done = data.done;
+    frozen = data.frozen || null;
+
+    const label = listType === 'followers' ? '팔로워' : '팔로잉';
+    progressEl.textContent = `${label} ${allRows.length}/${total} 수집 중...`;
+  }
+
+  progressEl.textContent = `완료: 총 ${allRows.length}명`;
+  tbody.innerHTML = allRows
+    .map(r => `<tr><td>${escapeHtml(r.username)}</td><td>${escapeHtml(r.full_name || '')}</td></tr>`)
+    .join('');
+
+  const ws = XLSX.utils.json_to_sheet(allRows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, listType);
+  const btn = document.createElement('button');
+  btn.textContent = '엑셀 다운로드';
+  btn.onclick = () => XLSX.writeFile(wb, `${listType}.xlsx`);
+  downloadEl.appendChild(btn);
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+</script>
+</body>
+</html>
