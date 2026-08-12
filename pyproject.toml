@@ -1,2 +1,10 @@
+[project]
+name = "instagram-follow-viewer"
+version = "0.1.0"
+requires-python = ">=3.9"
+dependencies = [
+    "instaloader>=4.10",
+]
+
 [tool.vercel]
 entrypoint = "api.crawl:handler"
